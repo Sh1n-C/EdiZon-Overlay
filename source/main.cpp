@@ -38,73 +38,6 @@
 
 class GuiCheats;
 
-class GuiStats;
-
-class GuiMain : public tsl::Gui {
-public:
-    GuiMain() { }
-
-    ~GuiMain() { }
-
-    virtual tsl::elm::Element* createUI() {
-        auto *rootFrame = new tsl::elm::HeaderOverlayFrame();
-        rootFrame->setHeader(new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer *renderer, s32 x, s32 y, s32 w, s32 h) {
-            renderer->drawString(APP_TITLE, false, 20, 50, 32, (tsl::defaultOverlayColor));
-            renderer->drawString(APP_VERSION, false, 20, 52+23, 15, (tsl::bannerVersionTextColor));
-
-            if (edz::cheat::CheatManager::getProcessID() != 0) {
-                renderer->drawString("Program ID", false, 150 +14, 40 -6, 15, (tsl::style::color::ColorText));
-                renderer->drawString("Build ID", false, 150 +14, 60 -6, 15, (tsl::style::color::ColorText));
-                renderer->drawString("Process ID", false, 150 +14, 80 -6, 15, (tsl::style::color::ColorText));
-                renderer->drawString(GuiMain::s_runningTitleIDString.c_str(), false, 250 +14, 40 -6, 15, (tsl::style::color::ColorHighlight));
-                renderer->drawString(GuiMain::s_runningBuildIDString.c_str(), false, 250 +14, 60 -6, 15, (tsl::style::color::ColorHighlight));
-                renderer->drawString(GuiMain::s_runningProcessIDString.c_str(), false, 250 +14, 80 -6, 15, (tsl::style::color::ColorHighlight));
-            }
-        }));
-
-        auto list = new tsl::elm::List();
-
-        if(edz::cheat::CheatManager::isCheatServiceAvailable()){
-            auto cheatsItem = new tsl::elm::ListItem("Cheats");
-            cheatsItem->setClickListener([cheatsItem](s64 keys) {
-                if (keys & KEY_A) {
-                    //tsl::shiftItemFocus(cheatsItem);
-                    tsl::changeTo<GuiCheats>("");
-                    return true;
-                }
-                return false;
-            });
-            list->addItem(cheatsItem);
-        } else {
-            auto noDmntSvc = new tsl::elm::ListItem("Cheat Service Unavailable!");
-            list->addItem(noDmntSvc);
-        }
-
-        auto statsItem  = new tsl::elm::ListItem("System Information");
-        statsItem->setClickListener([statsItem](s64 keys) {
-            if (keys & KEY_A) {
-                //tsl::shiftItemFocus(statsItem);
-                tsl::changeTo<GuiStats>();
-                return true;
-            }
-            return false;
-        });
-        list->addItem(statsItem);
-
-        //list->disableCaching();
-        rootFrame->setContent(list);
-        return rootFrame;
-    }
-
-    virtual void update() { }
-
-public:
-    static inline std::string s_runningTitleIDString;
-    static inline std::string s_runningProcessIDString;
-    static inline std::string s_runningBuildIDString;
-    static inline bool b_firstRun = true;
-};
-
 
 class GuiCheats : public tsl::Gui {
 public:
@@ -128,9 +61,9 @@ public:
                 renderer->drawString("Program ID", false, 150 +14, 40 -6, 15, (tsl::style::color::ColorText));
                 renderer->drawString("Build ID", false, 150 +14, 60 -6, 15, (tsl::style::color::ColorText));
                 renderer->drawString("Process ID", false, 150 +14, 80 -6, 15, (tsl::style::color::ColorText));
-                renderer->drawString(GuiMain::s_runningTitleIDString.c_str(), false, 250 +14, 40 -6, 15, (tsl::style::color::ColorHighlight));
-                renderer->drawString(GuiMain::s_runningBuildIDString.c_str(), false, 250 +14, 60 -6, 15, (tsl::style::color::ColorHighlight));
-                renderer->drawString(GuiMain::s_runningProcessIDString.c_str(), false, 250 +14, 80 -6, 15, (tsl::style::color::ColorHighlight));
+                renderer->drawString(GuiCheats::s_runningTitleIDString.c_str(), false, 250 +14, 40 -6, 15, (tsl::style::color::ColorHighlight));
+                renderer->drawString(GuiCheats::s_runningBuildIDString.c_str(), false, 250 +14, 60 -6, 15, (tsl::style::color::ColorHighlight));
+                renderer->drawString(GuiCheats::s_runningProcessIDString.c_str(), false, 250 +14, 80 -6, 15, (tsl::style::color::ColorHighlight));
             }
         }));
 
@@ -146,80 +79,23 @@ public:
 
         } else {
             auto list = new tsl::elm::List();
-            std::string head = "Section: " + this->m_section;
-
-            if(m_section.length() > 0) list->addItem(new tsl::elm::CategoryHeader(head));
-            else list->addItem(new tsl::elm::CategoryHeader("Available cheats"));
-
-            bool skip = false, inSection = false, submenus = true;
-            std::string skipUntil = "";
+            list->addItem(new tsl::elm::CategoryHeader("Available cheats"));
 
             for (auto &cheat : edz::cheat::CheatManager::getCheats()) {
-                if(cheat->getID() == 1 && cheat->getName().find("--DisableSubmenus--") != std::string::npos)
-                    submenus = false;
+                if (cheat->getName().find("--SectionStart:") != std::string::npos ||
+                    cheat->getName().find("--SectionEnd:") != std::string::npos ||
+                    cheat->getName().find("--DisableSubmenus--") != std::string::npos)
+                    continue;
 
-                if(submenus){
-                    // Find section start and end
-                    if(this->m_section.length() > 0 && !inSection && cheat->getName().find("--SectionStart:" + this->m_section + "--") == std::string::npos) continue;
-                    else if(cheat->getName().find("--SectionStart:" + this->m_section + "--") != std::string::npos) { inSection = true; continue; }
-                    else if(inSection && cheat->getName().find("--SectionEnd:" + this->m_section + "--") != std::string::npos) break;
+                std::string cheatNameCheck = cheat->getName();
+                replaceAll(cheatNameCheck, ":ENABLED", "");
 
-                    // new section
-                    if(!skip && cheat->getName().find("--SectionStart:") != std::string::npos){
+                auto cheatToggleItem = new tsl::elm::ToggleListItem(cheatNameCheck, cheat->isEnabled());
+                cheatToggleItem->setStateChangedListener([&cheat](bool state) { cheat->setState(state); });
 
-                        //remove formatting
-                        std::string name = cheat->getName();
-                        replaceAll(name, "--", "");
-                        replaceAll(name, "SectionStart:", "");
-
-                        //create submenu button
-                        auto cheatsSubmenu = new tsl::elm::ListItem(name);
-                        cheatsSubmenu->setClickListener([name = name, cheatsSubmenu](s64 keys) {
-                            if (keys & KEY_A) {
-                                //tsl::shiftItemFocus(cheatsSubmenu);
-                                tsl::changeTo<GuiCheats>(name);
-                                return true;
-                            }
-                            return false;
-                        });
-                        list->addItem(cheatsSubmenu);
-                        this->m_numCheats++;
-
-                        //skip over items in section
-                        skip = true;
-                        skipUntil = "--SectionEnd:" + name + "--";
-                    }
-                    // found end of child section
-                    else if (skip && cheat->getName().compare(skipUntil) == 0){
-                        skip = false;
-                        skipUntil = "";
-                    }
-                    // items to add to section
-                    else if(!skip && (inSection || this->m_section.length() < 1)) {
-                        std::string cheatNameCheck = cheat->getName();
-                        replaceAll(cheatNameCheck, ":ENABLED", "");
-
-                        auto cheatToggleItem = new tsl::elm::ToggleListItem(/*formatString("%d:%s: %s", cheat->getID(), (cheat->isEnabled() ? "y" : "n"),*/ cheatNameCheck/*.c_str()).c_str()*/, cheat->isEnabled());
-                        cheatToggleItem->setStateChangedListener([&cheat](bool state) { cheat->setState(state);});
-
-                        this->m_cheatToggleItems.insert({cheat->getID(), cheatToggleItem});
-                        list->addItem(cheatToggleItem);
-                        this->m_numCheats++;
-                    }
-                } else {
-                    if(cheat->getName().find("--SectionStart:") != std::string::npos || cheat->getName().find("--SectionEnd:") != std::string::npos || cheat->getName().find("--DisableSubmenus--") != std::string::npos)
-                        continue;
-
-                    std::string cheatNameCheck = cheat->getName();
-                    replaceAll(cheatNameCheck, ":ENABLED", "");
-
-                    auto cheatToggleItem = new tsl::elm::ToggleListItem(cheatNameCheck, cheat->isEnabled());
-                    cheatToggleItem->setStateChangedListener([&cheat](bool state) { cheat->setState(state); });
-
-                    this->m_cheatToggleItems.insert({cheat->getID(), cheatToggleItem});
-                    list->addItem(cheatToggleItem);
-                    this->m_numCheats++;
-                }
+                this->m_cheatToggleItems.insert({cheat->getID(), cheatToggleItem});
+                list->addItem(cheatToggleItem);
+                this->m_numCheats++;
             }
 
             //list->disableCaching();
@@ -228,9 +104,9 @@ public:
             if(this->m_numCheats < 1){
                 auto warning = new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *renderer, u16 x, u16 y, u16 w, u16 h){
                     static const auto iconWidth = renderer->getTextDimensions("\uE150", false, 90).first;
-                    static const auto textWidth = renderer->getTextDimensions("No Cheats in Submenu!", false, 25).first;
+                    static const auto textWidth = renderer->getTextDimensions("No Cheats loaded!", false, 25).first;
                     renderer->drawString("\uE150", false, (tsl::cfg::FramebufferWidth - iconWidth) / 2, 250, 90, (0xFFFF));
-                    renderer->drawString("No Cheats in Submenu!", false, (tsl::cfg::FramebufferWidth - textWidth) / 2, 340, 25, (0xFFFF));
+                    renderer->drawString("No Cheats loaded!", false, (tsl::cfg::FramebufferWidth - textWidth) / 2, 340, 25, (0xFFFF));
                 });
 
                 rootFrame->setContent(warning);
@@ -261,6 +137,10 @@ private:
     int m_numCheats = 0;
     std::string m_section;
     std::map<u32, tsl::elm::ToggleListItem*> m_cheatToggleItems;
+public:
+    static inline std::string s_runningTitleIDString;
+    static inline std::string s_runningProcessIDString;
+    static inline std::string s_runningBuildIDString;
 };
 
 class GuiStats : public tsl::Gui {
@@ -426,13 +306,13 @@ public:
 
     virtual void onShow() override {
         edz::cheat::CheatManager::reload();
-        GuiMain::s_runningTitleIDString     = formatString("%016lX", edz::cheat::CheatManager::getTitleID());
-        GuiMain::s_runningBuildIDString     = formatString("%016lX", edz::cheat::CheatManager::getBuildID());
-        GuiMain::s_runningProcessIDString   = formatString("%lu", edz::cheat::CheatManager::getProcessID());
+        GuiCheats::s_runningTitleIDString     = formatString("%016lX", edz::cheat::CheatManager::getTitleID());
+        GuiCheats::s_runningBuildIDString     = formatString("%016lX", edz::cheat::CheatManager::getBuildID());
+        GuiCheats::s_runningProcessIDString   = formatString("%lu", edz::cheat::CheatManager::getProcessID());
     }
 
     std::unique_ptr<tsl::Gui> loadInitialGui() override {
-        return initially<GuiMain>();
+        return initially<GuiCheats>("");
     }
 
     
